@@ -33,6 +33,32 @@ class Report
     /** @var array<string, array<string, string>> */
     private array $invalidFiles = [];
 
+    /** @var list<array{language: string, file: string, format: string, source: string, target: string, create: bool}> */
+    private array $fixPlans = [];
+
+    /**
+     * Remembers where a missing file/keys can be fixed from (used by --fix).
+     */
+    public function addFixPlan(string $language, string $file, string $format, string $source, string $target, bool $create): void
+    {
+        $this->fixPlans[] = [
+            'language' => $language,
+            'file' => $file,
+            'format' => $format,
+            'source' => $source,
+            'target' => $target,
+            'create' => $create,
+        ];
+    }
+
+    /**
+     * @return list<array{language: string, file: string, format: string, source: string, target: string, create: bool}>
+     */
+    public function fixPlans(): array
+    {
+        return $this->fixPlans;
+    }
+
     public function addMissingFile(string $language, string $file): void
     {
         $this->missingFiles[$language][] = $file;

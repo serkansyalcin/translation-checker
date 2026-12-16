@@ -61,6 +61,37 @@ class CheckMissingTranslationsCommandTest extends TestCase
             ->assertExitCode(1);
     }
 
+    public function test_fix_adds_missing_keys_and_succeeds(): void
+    {
+        $this->writeLang('en', 'auth.php', ['a' => 'x', 'b' => 'y']);
+        $this->writeLang('tr', 'auth.php', ['a' => 'z']);
+
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--fix' => true])
+            ->expectsOutputToContain('Updated [tr] auth.php (+1 entries)')
+            ->expectsOutput('No translation problems found.')
+            ->assertExitCode(0);
+
+        $this->assertSame(['a' => 'z', 'b' => 'y'], require "{$this->langPath}/tr/auth.php");
+    }
+
+    public function test_dry_run_leaves_files_untouched_and_fails(): void
+    {
+        $this->writeLang('en', 'auth.php', ['a' => 'x', 'b' => 'y']);
+        $this->writeLang('tr', 'auth.php', ['a' => 'z']);
+
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--dry-run' => true])
+            ->expectsOutputToContain('Would update [tr] auth.php (+1 entries)')
+            ->assertExitCode(1);
+
+        $this->assertSame(['a' => 'z'], require "{$this->langPath}/tr/auth.php");
+    }
+
+    public function test_fix_requires_missing_check(): void
+    {
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--fix' => true, '--check' => ['extra']])
+            ->assertExitCode(2);
+    }
+
     public function test_invalid_format_is_rejected(): void
     {
         $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--format' => 'xml'])

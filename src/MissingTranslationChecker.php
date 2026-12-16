@@ -95,6 +95,7 @@ class MissingTranslationChecker
                 if (! is_file($path)) {
                     if (in_array(Check::Missing, $checks, true)) {
                         $report->addMissingFile($language, $label);
+                        $report->addFixPlan($language, $label, 'php', $defaultPath, $path, true);
                     }
 
                     continue;
@@ -108,7 +109,9 @@ class MissingTranslationChecker
                     continue;
                 }
 
-                $this->compare($report, $language, $label, $default, $translated, $checks);
+                if ($this->compare($report, $language, $label, $default, $translated, $checks) > 0) {
+                    $report->addFixPlan($language, $label, 'php', $defaultPath, $path, false);
+                }
             }
         }
 
@@ -147,6 +150,7 @@ class MissingTranslationChecker
             if ($path === null) {
                 if (in_array(Check::Missing, $checks, true)) {
                     $report->addMissingFile($language, "$language.json");
+                    $report->addFixPlan($language, "$language.json", 'json', $defaultPath, $langPath . DIRECTORY_SEPARATOR . "$language.json", true);
                 }
 
                 continue;
@@ -160,7 +164,9 @@ class MissingTranslationChecker
                 continue;
             }
 
-            $this->compare($report, $language, "$language.json", $default, $translated, $checks);
+            if ($this->compare($report, $language, "$language.json", $default, $translated, $checks) > 0) {
+                $report->addFixPlan($language, "$language.json", 'json', $defaultPath, $path, false);
+            }
         }
     }
 
@@ -168,14 +174,20 @@ class MissingTranslationChecker
      * @param array<array-key, mixed> $default
      * @param array<array-key, mixed> $translated
      * @param list<Check>             $checks
+     *
+     * @return int Number of missing keys reported (0 when the missing check is disabled).
      */
-    private function compare(Report $report, string $language, string $file, array $default, array $translated, array $checks): void
+    private function compare(Report $report, string $language, string $file, array $default, array $translated, array $checks): int
     {
         $default = self::flatten($default);
         $translated = self::flatten($translated);
+        $missingCount = 0;
 
         if (in_array(Check::Missing, $checks, true)) {
-            $report->addKeyIssues(Report::MISSING_KEYS, $language, $file, self::keys(array_diff_key($default, $translated)));
+            $missing = self::keys(array_diff_key($default, $translated));
+            $missingCount = count($missing);
+
+            $report->addKeyIssues(Report::MISSING_KEYS, $language, $file, $missing);
         }
 
         if (in_array(Check::Extra, $checks, true)) {
@@ -219,6 +231,8 @@ class MissingTranslationChecker
         if (in_array(Check::Placeholders, $checks, true)) {
             $report->addKeyIssues(Report::PLACEHOLDER_MISMATCH, $language, $file, $placeholders);
         }
+
+        return $missingCount;
     }
 
     /**
