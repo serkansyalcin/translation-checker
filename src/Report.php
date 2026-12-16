@@ -6,11 +6,29 @@ namespace TranslationChecker;
 
 class Report
 {
-    /** @var array<string, array<string, list<string>>> */
-    private array $missingKeys = [];
+    public const MISSING_KEYS = 'missing_keys';
+    public const EXTRA_KEYS = 'extra_keys';
+    public const EMPTY_VALUES = 'empty_values';
+    public const UNTRANSLATED = 'untranslated';
+    public const PLACEHOLDER_MISMATCH = 'placeholder_mismatch';
+
+    /** Key level issue types and their human readable labels. */
+    public const KEY_ISSUES = [
+        self::MISSING_KEYS => 'Missing keys',
+        self::EXTRA_KEYS => 'Extra keys (not in default language)',
+        self::EMPTY_VALUES => 'Empty values',
+        self::UNTRANSLATED => 'Untranslated (same as default language)',
+        self::PLACEHOLDER_MISMATCH => 'Placeholder mismatch',
+    ];
+
+    /** @var array<string, array<string, array<string, list<string>>>> type => language => file => keys */
+    private array $keyIssues = [];
 
     /** @var array<string, list<string>> */
     private array $missingFiles = [];
+
+    /** @var array<string, list<string>> */
+    private array $extraFiles = [];
 
     /** @var array<string, array<string, string>> */
     private array $invalidFiles = [];
@@ -20,13 +38,27 @@ class Report
         $this->missingFiles[$language][] = $file;
     }
 
+    public function addExtraFile(string $language, string $file): void
+    {
+        $this->extraFiles[$language][] = $file;
+    }
+
     /**
      * @param list<string> $keys
      */
     public function addMissingKeys(string $language, string $file, array $keys): void
     {
-        if ($keys !== []) {
-            $this->missingKeys[$language][$file] = $keys;
+        $this->addKeyIssues(self::MISSING_KEYS, $language, $file, $keys);
+    }
+
+    /**
+     * @param self::*      $type
+     * @param list<string> $entries
+     */
+    public function addKeyIssues(string $type, string $language, string $file, array $entries): void
+    {
+        if ($entries !== []) {
+            $this->keyIssues[$type][$language][$file] = $entries;
         }
     }
 
@@ -37,7 +69,7 @@ class Report
 
     public function isEmpty(): bool
     {
-        return $this->missingKeys === [] && $this->missingFiles === [] && $this->invalidFiles === [];
+        return $this->keyIssues === [] && $this->missingFiles === [] && $this->extraFiles === [] && $this->invalidFiles === [];
     }
 
     /**
@@ -45,12 +77,17 @@ class Report
      */
     public function languages(): array
     {
-        $languages = array_unique([
-            ...array_keys($this->missingKeys),
+        $languages = [
             ...array_keys($this->missingFiles),
+            ...array_keys($this->extraFiles),
             ...array_keys($this->invalidFiles),
-        ]);
+        ];
 
+        foreach ($this->keyIssues as $byLanguage) {
+            array_push($languages, ...array_keys($byLanguage));
+        }
+
+        $languages = array_values(array_unique($languages));
         sort($languages);
 
         return $languages;
@@ -65,11 +102,11 @@ class Report
     }
 
     /**
-     * @return array<string, list<string>>
+     * @return list<string>
      */
-    public function missingKeys(string $language): array
+    public function extraFiles(string $language): array
     {
-        return $this->missingKeys[$language] ?? [];
+        return $this->extraFiles[$language] ?? [];
     }
 
     /**
@@ -80,24 +117,51 @@ class Report
         return $this->invalidFiles[$language] ?? [];
     }
 
-    public function missingKeyCount(string $language): int
+    /**
+     * @return array<string, list<string>>
+     */
+    public function keyIssues(string $type, string $language): array
     {
-        return array_sum(array_map('count', $this->missingKeys($language)));
+        return $this->keyIssues[$type][$language] ?? [];
     }
 
     /**
-     * @return array<string, array{missing_files: list<string>, missing_keys: array<string, list<string>>, invalid_files: array<string, string>}>
+     * @return array<string, list<string>>
+     */
+    public function missingKeys(string $language): array
+    {
+        return $this->keyIssues(self::MISSING_KEYS, $language);
+    }
+
+    public function keyIssueCount(string $type, string $language): int
+    {
+        return array_sum(array_map('count', $this->keyIssues($type, $language)));
+    }
+
+    public function missingKeyCount(string $language): int
+    {
+        return $this->keyIssueCount(self::MISSING_KEYS, $language);
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
      */
     public function toArray(): array
     {
         $result = [];
 
         foreach ($this->languages() as $language) {
-            $result[$language] = [
+            $entry = [
                 'missing_files' => $this->missingFiles($language),
-                'missing_keys' => $this->missingKeys($language),
+                'extra_files' => $this->extraFiles($language),
                 'invalid_files' => $this->invalidFiles($language),
             ];
+
+            foreach (array_keys(self::KEY_ISSUES) as $type) {
+                $entry[$type] = $this->keyIssues($type, $language);
+            }
+
+            $result[$language] = $entry;
         }
 
         return $result;

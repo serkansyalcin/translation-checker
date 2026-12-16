@@ -27,21 +27,40 @@ php artisan lang:check-missing
 | `--lang=tr --lang=de` | Only check the given languages. |
 | `--path=/custom/lang` | Custom lang directory (default: the application's lang path). |
 | `--skip-vendor` | Do not check package overrides in `lang/vendor`. |
+| `--check=...` | Checks to run (repeatable or comma separated). See below. Default: `missing`. |
 | `--format=json` | Machine readable output (`text` or `json`). |
 
-The command exits with code `1` when anything is missing (or the default language can't be found), so it can be used in CI.
+The command exits with code `1` when any problem is found (or the default language can't be found), so it can be used in CI.
+
+### Checks
+
+| Check | Reports |
+| --- | --- |
+| `missing` (default) | Keys and files that exist in the default language but not in the other one. |
+| `extra` | Keys and files that exist in a language but not in the default one. |
+| `empty` | Values that are empty or whitespace only while the default has text. |
+| `untranslated` | Values identical to the default language (values made only of placeholders/numbers are ignored). |
+| `placeholders` | `:placeholder` names that differ from the default language's value. |
+| `all` | Everything above. |
+
+```bash
+php artisan lang:check-missing --check=missing --check=placeholders
+php artisan lang:check-missing --check=all --lang=tr
+```
 
 ### Example output
 
 ```
-Missing translations in [tr]:
-- instructor.php:
-  - about
-  - profile-photo
+Translation problems in [tr]:
 - auth.php: File is missing.
+- instructor.php:
+  Missing keys:
+  - about
+  Placeholder mismatch:
+  - welcome (missing :name)
 
 Summary:
-- [tr]: 2 missing key(s), 1 missing file(s)
+- [tr]: missing keys: 1, placeholder mismatch: 1, missing files: 1
 ```
 
 ## Features
@@ -50,7 +69,7 @@ Summary:
 - Checks JSON translation files (`lang/en.json`), including projects that only use JSON.
 - Checks package overrides in `lang/vendor/{package}/{lang}` (only languages present in that package folder are compared).
 - Supports nested keys (reported in dot notation).
-- Reports missing files, missing keys and files that don't return an array.
+- Reports missing/extra files and keys, empty values, untranslated values, placeholder mismatches and files that don't return an array.
 - JSON output and a CI friendly exit code.
 
 ## Testing
