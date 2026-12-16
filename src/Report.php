@@ -38,6 +38,32 @@ class Report
     /** @var list<array{language: string, file: string, format: string, source: string, target: string, create: bool}> */
     private array $fixPlans = [];
 
+    /** @var array<string, array<string, string>> language => file label => absolute path */
+    private array $paths = [];
+
+    public function setPath(string $language, string $file, string $path): void
+    {
+        $this->paths[$language][$file] = $path;
+    }
+
+    /**
+     * Absolute path of a reported file, or of the default language file when the file itself is missing.
+     */
+    public function path(string $language, string $file): ?string
+    {
+        if (isset($this->paths[$language][$file])) {
+            return $this->paths[$language][$file];
+        }
+
+        foreach ($this->fixPlans as $plan) {
+            if ($plan['language'] === $language && $plan['file'] === $file) {
+                return $plan['source'];
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Remembers where a missing file/keys can be fixed from (used by --fix).
      */
