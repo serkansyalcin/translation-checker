@@ -28,6 +28,8 @@ php artisan lang:check-missing
 | `--path=/custom/lang` | Custom lang directory (default: the application's lang path). |
 | `--skip-vendor` | Do not check package overrides in `lang/vendor`. |
 | `--check=...` | Checks to run (repeatable or comma separated). See below. Default: `missing`. |
+| `--scan=dir` | Directories scanned by the `unused` check (repeatable). |
+| `--ignore=pattern` | Keys the `unused` check should skip, e.g. `messages.*` (repeatable). |
 | `--fix` | Add missing files and keys. See [Fixing](#fixing-missing-translations). |
 | `--dry-run` | Show what `--fix` would change without writing anything. |
 | `--fill=default` | Value used by `--fix`: `default` copies the default language text, `empty` adds empty strings. |
@@ -44,7 +46,16 @@ The command exits with code `1` when any problem is found (or the default langua
 | `empty` | Values that are empty or whitespace only while the default has text. |
 | `untranslated` | Values identical to the default language (values made only of placeholders/numbers are ignored). |
 | `placeholders` | `:placeholder` names that differ from the default language's value. |
-| `all` | Everything above. |
+| `all` | Every check above except `unused`. |
+
+#### Unused keys
+
+`--check=unused` lists keys of the default language that are never referenced in your code. It scans `app`, `resources`, `routes`, `config` and `modules` (override with `--scan=dir`, repeatable) for `__()`, `trans()`, `trans_choice()`, `Lang::get()`, `@lang` and `@choice` calls in `.php`, `.blade.php`, `.js`, `.ts`, `.vue` files.
+
+- A key counts as used when it is referenced directly, when a parent group is referenced (`__('messages.group')`), or when its start matches a dynamic call (`__('status.' . $x)` and `__("status.$x")` keep every `status.*` key).
+- Fully dynamic calls such as `__($key)` can't be seen, so review the result before deleting anything. Hence it is opt-in and not part of `all`.
+- `validation.*`, `auth.*`, `passwords.*` and `pagination.*` are always skipped because the framework reads them itself. Skip more with `--ignore="messages.*"` (repeatable).
+- Unused keys are reported under the default language; `lang/vendor` files are not checked.
 
 ```bash
 php artisan lang:check-missing --check=missing --check=placeholders
