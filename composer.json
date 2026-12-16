@@ -1,9 +1,20 @@
 {
     "name": "serkansyalcin/translation-checker",
-    "description": "A Laravel package to check for missing translations across languages.",
+    "description": "Find missing, extra, empty, untranslated and unused translations in Laravel lang files, auto-fix them and fail CI.",
     "type": "library",
     "license": "MIT",
-    "keywords": ["laravel", "localization", "translation", "missing keys", "lang"],
+    "keywords": ["laravel", "localization", "translation", "i18n", "l10n", "missing keys", "lang", "artisan", "translations", "ci"],
+    "homepage": "https://github.com/serkansyalcin/translation-checker",
+    "authors": [
+        {
+            "name": "Serkan Yalçın",
+            "homepage": "https://github.com/serkansyalcin"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/serkansyalcin/translation-checker/issues",
+        "source": "https://github.com/serkansyalcin/translation-checker"
+    },
     "autoload": {
         "psr-4": {
             "TranslationChecker\\": "src/"

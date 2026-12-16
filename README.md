@@ -1,6 +1,35 @@
 # Translation Checker
 
-A Laravel package that finds missing translation keys and files by comparing every language in your `lang` directory with a default language.
+[![Latest Version](https://img.shields.io/packagist/v/serkansyalcin/translation-checker.svg)](https://packagist.org/packages/serkansyalcin/translation-checker)
+[![Tests](https://github.com/serkansyalcin/translation-checker/actions/workflows/tests.yml/badge.svg)](https://github.com/serkansyalcin/translation-checker/actions/workflows/tests.yml)
+[![Downloads](https://img.shields.io/packagist/dt/serkansyalcin/translation-checker.svg)](https://packagist.org/packages/serkansyalcin/translation-checker)
+[![PHP Version](https://img.shields.io/packagist/php-v/serkansyalcin/translation-checker.svg)](https://packagist.org/packages/serkansyalcin/translation-checker)
+[![License](https://img.shields.io/github/license/serkansyalcin/translation-checker.svg)](LICENSE)
+
+Find missing, extra, empty, untranslated and unused translations in your Laravel `lang` files, fix the gaps automatically and fail your CI when a translation is forgotten.
+
+```bash
+php artisan lang:check-missing --check=all
+```
+
+```
+Translation problems in [tr]:
+- auth.php: File is missing.
+- instructor.php:
+  Missing keys:
+  - about
+  Placeholder mismatch:
+  - welcome (missing :name)
+
+Summary:
+- [tr]: missing keys: 1, placeholder mismatch: 1, missing files: 1
+```
+
+- Works with PHP files (`lang/en/*.php`), JSON files (`lang/en.json`) and package overrides (`lang/vendor`)
+- Detects missing, extra, empty and untranslated values, `:placeholder` mismatches and unused keys
+- `--fix` adds the missing keys for you, `--dry-run` previews it
+- CI friendly: exit code, JSON output and GitHub Actions annotations
+- Supports Laravel 10, 11, 12 and PHP 8.1+
 
 ## Requirements
 
@@ -110,14 +139,9 @@ Summary:
 - [tr]: missing keys: 1, placeholder mismatch: 1, missing files: 1
 ```
 
-## Features
+## Upgrading from 2.x
 
-- Scans all language folders and nested files.
-- Checks JSON translation files (`lang/en.json`), including projects that only use JSON.
-- Checks package overrides in `lang/vendor/{package}/{lang}` (only languages present in that package folder are compared).
-- Supports nested keys (reported in dot notation).
-- Reports missing/extra files and keys, empty values, untranslated values, placeholder mismatches and files that don't return an array.
-- JSON output and a CI friendly exit code.
+Version 3 requires PHP 8.1+ and Laravel 10+, and the command now **exits with `1` when problems are found**. See the [changelog](CHANGELOG.md) for details.
 
 ## Testing
 
@@ -125,3 +149,11 @@ Summary:
 composer install
 composer test
 ```
+
+## Contributing
+
+Issues and pull requests are welcome. Please add tests for new behaviour and run `composer test` before opening a PR.
+
+## License
+
+The MIT License (MIT). See [LICENSE](LICENSE).
