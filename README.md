@@ -28,6 +28,9 @@ php artisan lang:check-missing
 | `--path=/custom/lang` | Custom lang directory (default: the application's lang path). |
 | `--skip-vendor` | Do not check package overrides in `lang/vendor`. |
 | `--check=...` | Checks to run (repeatable or comma separated). See below. Default: `missing`. |
+| `--fix` | Add missing files and keys. See [Fixing](#fixing-missing-translations). |
+| `--dry-run` | Show what `--fix` would change without writing anything. |
+| `--fill=default` | Value used by `--fix`: `default` copies the default language text, `empty` adds empty strings. |
 | `--format=json` | Machine readable output (`text` or `json`). |
 
 The command exits with code `1` when any problem is found (or the default language can't be found), so it can be used in CI.
@@ -47,6 +50,19 @@ The command exits with code `1` when any problem is found (or the default langua
 php artisan lang:check-missing --check=missing --check=placeholders
 php artisan lang:check-missing --check=all --lang=tr
 ```
+
+### Fixing missing translations
+
+```bash
+php artisan lang:check-missing --dry-run            # preview
+php artisan lang:check-missing --fix                # copy default language text into the gaps
+php artisan lang:check-missing --fix --fill=empty   # add empty strings (find them later with --check=empty)
+```
+
+- Missing files are created and missing keys are appended to existing files (existing values and their order are kept). Works for PHP, JSON and `lang/vendor` files.
+- Files that were changed are regenerated from their data: **comments and custom formatting in those files are lost**, so review the diff.
+- PHP files that contain code (function calls, concatenation, ...) are skipped and reported.
+- After fixing, the check runs again and the exit code reflects what is still left.
 
 ### Example output
 

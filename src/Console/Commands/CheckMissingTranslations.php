@@ -7,8 +7,10 @@ namespace TranslationChecker\Console\Commands;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
 use TranslationChecker\Check;
+use TranslationChecker\Fix;
 use TranslationChecker\MissingTranslationChecker;
 use TranslationChecker\Report;
+use TranslationChecker\TranslationFixer;
 
 class CheckMissingTranslations extends Command
 {
@@ -18,16 +20,27 @@ class CheckMissingTranslations extends Command
         {--path= : Path of the lang directory (defaults to the application lang path)}
         {--skip-vendor : Do not check package overrides in lang/vendor}
         {--check=* : Checks to run: missing, extra, empty, untranslated, placeholders or all (repeatable, default: missing)}
+        {--fix : Add missing files and keys using the default language as source}
+        {--dry-run : Show what --fix would change without writing files}
+        {--fill=default : Value used by --fix: "default" copies the default language text, "empty" adds empty strings}
         {--format=text : Output format: text or json}';
 
     protected $description = 'Checks for missing translations in all language files.';
 
-    public function handle(MissingTranslationChecker $checker): int
+    public function handle(MissingTranslationChecker $checker, TranslationFixer $fixer): int
     {
         $format = (string) $this->option('format');
 
         if (! in_array($format, ['text', 'json'], true)) {
             $this->error("Unsupported format [$format]. Use \"text\" or \"json\".");
+
+            return self::INVALID;
+        }
+
+        $fill = (string) $this->option('fill');
+
+        if (! in_array($fill, ['default', 'empty'], true)) {
+            $this->error("Unsupported fill mode [$fill]. Use \"default\" or \"empty\".");
 
             return self::INVALID;
         }
@@ -40,16 +53,37 @@ class CheckMissingTranslations extends Command
             return self::INVALID;
         }
 
-        $langPath = $this->option('path') ?: $this->laravel->langPath();
+        $dryRun = (bool) $this->option('dry-run');
+        $fix = $dryRun || $this->option('fix');
+
+        if ($fix && ! in_array(Check::Missing, $checks, true)) {
+            $this->error('--fix and --dry-run need the "missing" check.');
+
+            return self::INVALID;
+        }
+
+        $langPath = (string) ($this->option('path') ?: $this->laravel->langPath());
+
+        $runCheck = fn (): Report => $checker->check(
+            $langPath,
+            (string) $this->option('default'),
+            $this->option('lang') ?: null,
+            ! $this->option('skip-vendor'),
+            $checks,
+        );
 
         try {
-            $report = $checker->check(
-                (string) $langPath,
-                (string) $this->option('default'),
-                $this->option('lang') ?: null,
-                ! $this->option('skip-vendor'),
-                $checks,
-            );
+            $report = $runCheck();
+
+            $fixes = null;
+
+            if ($fix) {
+                $fixes = $fixer->fix($report, $fill === 'empty', $dryRun);
+
+                if (! $dryRun) {
+                    $report = $runCheck();
+                }
+            }
         } catch (InvalidArgumentException $e) {
             $this->error($e->getMessage());
 
@@ -57,12 +91,47 @@ class CheckMissingTranslations extends Command
         }
 
         if ($format === 'json') {
-            $this->line((string) json_encode($report->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            $data = $fixes === null
+                ? $report->toArray()
+                : ['fixes' => array_map(fn (Fix $fix) => $fix->toArray(), $fixes), 'report' => $report->toArray()];
+
+            $this->line((string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         } else {
+            if ($fixes !== null) {
+                $this->renderFixes($fixes, $dryRun);
+            }
+
             $this->renderText($report);
         }
 
         return $report->isEmpty() ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * @param list<Fix> $fixes
+     */
+    private function renderFixes(array $fixes, bool $dryRun): void
+    {
+        if ($fixes === []) {
+            $this->line('Nothing to fix.');
+            $this->newLine();
+
+            return;
+        }
+
+        $this->info($dryRun ? 'Dry run, no files were changed:' : 'Fixed translations:');
+
+        foreach ($fixes as $fix) {
+            $line = match ($fix->action) {
+                Fix::CREATED => ($dryRun ? 'Would create' : 'Created') . " [{$fix->language}] {$fix->file} ({$fix->added} entries)",
+                Fix::UPDATED => ($dryRun ? 'Would update' : 'Updated') . " [{$fix->language}] {$fix->file} (+{$fix->added} entries)",
+                default => "Skipped [{$fix->language}] {$fix->file}: {$fix->reason}",
+            };
+
+            $this->line("- $line");
+        }
+
+        $this->newLine();
     }
 
     /**
