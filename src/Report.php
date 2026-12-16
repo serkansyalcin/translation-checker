@@ -11,6 +11,7 @@ class Report
     public const EMPTY_VALUES = 'empty_values';
     public const UNTRANSLATED = 'untranslated';
     public const PLACEHOLDER_MISMATCH = 'placeholder_mismatch';
+    public const UNUSED_KEYS = 'unused_keys';
 
     /** Key level issue types and their human readable labels. */
     public const KEY_ISSUES = [
@@ -19,6 +20,7 @@ class Report
         self::EMPTY_VALUES => 'Empty values',
         self::UNTRANSLATED => 'Untranslated (same as default language)',
         self::PLACEHOLDER_MISMATCH => 'Placeholder mismatch',
+        self::UNUSED_KEYS => 'Unused keys (not found in code)',
     ];
 
     /** @var array<string, array<string, array<string, list<string>>>> type => language => file => keys */

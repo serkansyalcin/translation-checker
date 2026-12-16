@@ -11,6 +11,7 @@ use TranslationChecker\Fix;
 use TranslationChecker\MissingTranslationChecker;
 use TranslationChecker\Report;
 use TranslationChecker\TranslationFixer;
+use TranslationChecker\UnusedKeyFinder;
 
 class CheckMissingTranslations extends Command
 {
@@ -19,7 +20,9 @@ class CheckMissingTranslations extends Command
         {--lang=* : Only check these languages (repeatable)}
         {--path= : Path of the lang directory (defaults to the application lang path)}
         {--skip-vendor : Do not check package overrides in lang/vendor}
-        {--check=* : Checks to run: missing, extra, empty, untranslated, placeholders or all (repeatable, default: missing)}
+        {--check=* : Checks to run: missing, extra, empty, untranslated, placeholders, unused or all (repeatable, default: missing)}
+        {--scan=* : Directories scanned by the unused check (default: app, resources, routes, config, modules)}
+        {--ignore=* : Keys the unused check should skip, as patterns like "messages.*" (repeatable)}
         {--fix : Add missing files and keys using the default language as source}
         {--dry-run : Show what --fix would change without writing files}
         {--fill=default : Value used by --fix: "default" copies the default language text, "empty" adds empty strings}
@@ -27,7 +30,7 @@ class CheckMissingTranslations extends Command
 
     protected $description = 'Checks for missing translations in all language files.';
 
-    public function handle(MissingTranslationChecker $checker, TranslationFixer $fixer): int
+    public function handle(MissingTranslationChecker $checker, TranslationFixer $fixer, UnusedKeyFinder $unusedFinder): int
     {
         $format = (string) $this->option('format');
 
@@ -64,13 +67,27 @@ class CheckMissingTranslations extends Command
 
         $langPath = (string) ($this->option('path') ?: $this->laravel->langPath());
 
-        $runCheck = fn (): Report => $checker->check(
-            $langPath,
-            (string) $this->option('default'),
-            $this->option('lang') ?: null,
-            ! $this->option('skip-vendor'),
-            $checks,
-        );
+        $defaultLanguage = (string) $this->option('default');
+
+        $runCheck = function () use ($checker, $unusedFinder, $checks, $langPath, $defaultLanguage): Report {
+            $report = $checker->check(
+                $langPath,
+                $defaultLanguage,
+                $this->option('lang') ?: null,
+                ! $this->option('skip-vendor'),
+                $checks,
+            );
+
+            if (in_array(Check::Unused, $checks, true)) {
+                $unused = $unusedFinder->find($langPath, $defaultLanguage, $this->scanPaths(), (array) $this->option('ignore'));
+
+                foreach ($unused as $file => $keys) {
+                    $report->addKeyIssues(Report::UNUSED_KEYS, $defaultLanguage, $file, $keys);
+                }
+            }
+
+            return $report;
+        };
 
         try {
             $report = $runCheck();
@@ -135,6 +152,20 @@ class CheckMissingTranslations extends Command
     }
 
     /**
+     * @return list<string>
+     */
+    private function scanPaths(): array
+    {
+        $paths = (array) $this->option('scan');
+
+        if ($paths !== []) {
+            return array_map(fn ($path) => is_dir(base_path((string) $path)) ? base_path((string) $path) : (string) $path, $paths);
+        }
+
+        return array_map('base_path', ['app', 'resources', 'routes', 'config', 'modules']);
+    }
+
+    /**
      * @return list<Check>
      */
     private function checks(): array
@@ -155,7 +186,7 @@ class CheckMissingTranslations extends Command
 
         return array_map(
             fn (string $name) => Check::tryFrom($name)
-                ?? throw new InvalidArgumentException("Unknown check [$name]. Use missing, extra, empty, untranslated, placeholders or all."),
+                ?? throw new InvalidArgumentException("Unknown check [$name]. Use missing, extra, empty, untranslated, placeholders, unused or all."),
             array_values(array_unique($names)),
         );
     }

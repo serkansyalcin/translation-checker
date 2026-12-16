@@ -272,7 +272,7 @@ class MissingTranslationChecker
      *
      * @return array<array-key, mixed>
      */
-    private static function flatten(array $array, string $prefix = ''): array
+    public static function flatten(array $array, string $prefix = ''): array
     {
         $result = [];
 

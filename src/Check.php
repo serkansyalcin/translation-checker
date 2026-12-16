@@ -11,12 +11,16 @@ enum Check: string
     case Empty = 'empty';
     case Untranslated = 'untranslated';
     case Placeholders = 'placeholders';
+    case Unused = 'unused';
 
     /**
+     * Every check except "unused": it scans application code, so it can report false
+     * positives and has to be requested explicitly.
+     *
      * @return list<self>
      */
     public static function all(): array
     {
-        return self::cases();
+        return array_values(array_filter(self::cases(), fn (self $check) => $check !== self::Unused));
     }
 }
