@@ -33,7 +33,27 @@ php artisan lang:check-missing
 | `--fix` | Add missing files and keys. See [Fixing](#fixing-missing-translations). |
 | `--dry-run` | Show what `--fix` would change without writing anything. |
 | `--fill=default` | Value used by `--fix`: `default` copies the default language text, `empty` adds empty strings. |
-| `--format=json` | Machine readable output (`text` or `json`). |
+| `--format=json` | Machine readable output (`text`, `json` or `github`). |
+
+### Configuration
+
+Publish the config file to set project defaults:
+
+```bash
+php artisan vendor:publish --tag=translation-checker-config
+```
+
+`config/translation-checker.php` lets you set the default language, lang path, default checks, languages to check, vendor checking, and the `scan` / `ignore` lists of the unused check. Command line options always override the config (`--ignore` is added to the configured list).
+
+### GitHub Actions
+
+`--format=github` prints workflow commands, so problems show up as annotations on the pull request (missing keys, placeholder mismatches, missing and invalid files are errors; the rest are warnings). The normal report is printed as well and the exit code is still `1` on problems.
+
+```yaml
+- run: php artisan lang:check-missing --check=missing --check=placeholders --format=github
+```
+
+Long key lists are cut after 20 entries per file; annotations point to the file, not to a line.
 
 The command exits with code `1` when any problem is found (or the default language can't be found), so it can be used in CI.
 

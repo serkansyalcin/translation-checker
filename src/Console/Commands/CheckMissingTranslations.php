@@ -6,8 +6,10 @@ namespace TranslationChecker\Console\Commands;
 
 use Illuminate\Console\Command;
 use InvalidArgumentException;
+use Symfony\Component\Console\Output\OutputInterface;
 use TranslationChecker\Check;
 use TranslationChecker\Fix;
+use TranslationChecker\GithubAnnotationFormatter;
 use TranslationChecker\MissingTranslationChecker;
 use TranslationChecker\Report;
 use TranslationChecker\TranslationFixer;
@@ -16,7 +18,7 @@ use TranslationChecker\UnusedKeyFinder;
 class CheckMissingTranslations extends Command
 {
     protected $signature = 'lang:check-missing
-        {--default=en : Default language to compare against}
+        {--default= : Default language to compare against (config: default_language, fallback "en")}
         {--lang=* : Only check these languages (repeatable)}
         {--path= : Path of the lang directory (defaults to the application lang path)}
         {--skip-vendor : Do not check package overrides in lang/vendor}
@@ -26,7 +28,7 @@ class CheckMissingTranslations extends Command
         {--fix : Add missing files and keys using the default language as source}
         {--dry-run : Show what --fix would change without writing files}
         {--fill=default : Value used by --fix: "default" copies the default language text, "empty" adds empty strings}
-        {--format=text : Output format: text or json}';
+        {--format=text : Output format: text, json or github (GitHub Actions annotations)}';
 
     protected $description = 'Checks for missing translations in all language files.';
 
@@ -34,8 +36,8 @@ class CheckMissingTranslations extends Command
     {
         $format = (string) $this->option('format');
 
-        if (! in_array($format, ['text', 'json'], true)) {
-            $this->error("Unsupported format [$format]. Use \"text\" or \"json\".");
+        if (! in_array($format, ['text', 'json', 'github'], true)) {
+            $this->error("Unsupported format [$format]. Use \"text\", \"json\" or \"github\".");
 
             return self::INVALID;
         }
@@ -65,21 +67,24 @@ class CheckMissingTranslations extends Command
             return self::INVALID;
         }
 
-        $langPath = (string) ($this->option('path') ?: $this->laravel->langPath());
+        $langPath = (string) ($this->option('path') ?: config('translation-checker.lang_path') ?: $this->laravel->langPath());
 
-        $defaultLanguage = (string) $this->option('default');
+        $defaultLanguage = (string) ($this->option('default') ?: config('translation-checker.default_language', 'en'));
+        $languages = $this->option('lang') ?: (array) config('translation-checker.languages', []);
+        $includeVendor = ! $this->option('skip-vendor') && config('translation-checker.vendor', true);
+        $ignore = [...(array) config('translation-checker.ignore', []), ...(array) $this->option('ignore')];
 
-        $runCheck = function () use ($checker, $unusedFinder, $checks, $langPath, $defaultLanguage): Report {
+        $runCheck = function () use ($checker, $unusedFinder, $checks, $langPath, $defaultLanguage, $languages, $includeVendor, $ignore): Report {
             $report = $checker->check(
                 $langPath,
                 $defaultLanguage,
-                $this->option('lang') ?: null,
-                ! $this->option('skip-vendor'),
+                $languages ?: null,
+                (bool) $includeVendor,
                 $checks,
             );
 
             if (in_array(Check::Unused, $checks, true)) {
-                $unused = $unusedFinder->find($langPath, $defaultLanguage, $this->scanPaths(), (array) $this->option('ignore'));
+                $unused = $unusedFinder->find($langPath, $defaultLanguage, $this->scanPaths(), $ignore);
 
                 foreach ($unused as $file => $keys) {
                     $report->addKeyIssues(Report::UNUSED_KEYS, $defaultLanguage, $file, $keys);
@@ -116,6 +121,12 @@ class CheckMissingTranslations extends Command
         } else {
             if ($fixes !== null) {
                 $this->renderFixes($fixes, $dryRun);
+            }
+
+            if ($format === 'github') {
+                foreach ((new GithubAnnotationFormatter())->format($report, base_path()) as $annotation) {
+                    $this->output->writeln($annotation, OutputInterface::OUTPUT_RAW);
+                }
             }
 
             $this->renderText($report);
@@ -156,13 +167,9 @@ class CheckMissingTranslations extends Command
      */
     private function scanPaths(): array
     {
-        $paths = (array) $this->option('scan');
+        $paths = (array) $this->option('scan') ?: (array) config('translation-checker.scan', []);
 
-        if ($paths !== []) {
-            return array_map(fn ($path) => is_dir(base_path((string) $path)) ? base_path((string) $path) : (string) $path, $paths);
-        }
-
-        return array_map('base_path', ['app', 'resources', 'routes', 'config', 'modules']);
+        return array_map(fn ($path) => is_dir(base_path((string) $path)) ? base_path((string) $path) : (string) $path, $paths);
     }
 
     /**
@@ -172,7 +179,7 @@ class CheckMissingTranslations extends Command
     {
         $names = [];
 
-        foreach ((array) $this->option('check') as $value) {
+        foreach ((array) ($this->option('check') ?: config('translation-checker.checks', [])) as $value) {
             array_push($names, ...array_filter(array_map('trim', explode(',', (string) $value))));
         }
 

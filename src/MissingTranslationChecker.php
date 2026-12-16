@@ -80,6 +80,7 @@ class MissingTranslationChecker
 
         foreach ($defaultFiles as $relativePath => $defaultPath) {
             $label = $labelPrefix . $relativePath;
+            $report->setPath($defaultLanguage, $label, $defaultPath);
 
             try {
                 $default = $this->loader->load($defaultPath);
@@ -101,6 +102,8 @@ class MissingTranslationChecker
                     continue;
                 }
 
+                $report->setPath($language, $label, $path);
+
                 try {
                     $translated = $this->loader->load($path);
                 } catch (Throwable $e) {
@@ -117,8 +120,9 @@ class MissingTranslationChecker
 
         if (in_array(Check::Extra, $checks, true)) {
             foreach ($languages as $language) {
-                foreach (array_diff_key($this->loader->files($basePath, $language), $defaultFiles) as $relativePath => $_) {
+                foreach (array_diff_key($this->loader->files($basePath, $language), $defaultFiles) as $relativePath => $path) {
                     $report->addExtraFile($language, $labelPrefix . $relativePath);
+                    $report->setPath($language, $labelPrefix . $relativePath, $path);
                 }
             }
         }
@@ -135,6 +139,8 @@ class MissingTranslationChecker
         if ($defaultPath === null) {
             return;
         }
+
+        $report->setPath($defaultLanguage, "$defaultLanguage.json", $defaultPath);
 
         try {
             $default = $this->loader->loadJson($defaultPath);
@@ -155,6 +161,8 @@ class MissingTranslationChecker
 
                 continue;
             }
+
+            $report->setPath($language, "$language.json", $path);
 
             try {
                 $translated = $this->loader->loadJson($path);

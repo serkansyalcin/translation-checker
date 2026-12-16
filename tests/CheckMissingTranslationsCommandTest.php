@@ -92,6 +92,65 @@ class CheckMissingTranslationsCommandTest extends TestCase
             ->assertExitCode(2);
     }
 
+    public function test_github_format_prints_annotations(): void
+    {
+        $this->writeLang('en', 'auth.php', ['a' => 'x', 'b' => 'y']);
+        $this->writeLang('tr', 'auth.php', ['a' => 'z']);
+
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--format' => 'github'])
+            ->expectsOutputToContain('title=Missing keys::[tr] auth.php: b')
+            ->assertExitCode(1);
+    }
+
+    public function test_settings_come_from_config_and_options_override_them(): void
+    {
+        $this->writeLang('tr', 'auth.php', ['a' => 'x', 'b' => 'y']);
+        $this->writeLang('en', 'auth.php', ['a' => 'x']);
+        $this->writeLang('de', 'auth.php', ['a' => 'x']);
+
+        config([
+            'translation-checker.default_language' => 'tr',
+            'translation-checker.languages' => ['de'],
+        ]);
+
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath])
+            ->expectsOutputToContain('Translation problems in [de]:')
+            ->doesntExpectOutputToContain('[en]')
+            ->assertExitCode(1);
+
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--default' => 'en', '--lang' => ['de']])
+            ->expectsOutput('No translation problems found.')
+            ->assertExitCode(0);
+    }
+
+    public function test_config_checks_and_ignore_are_used(): void
+    {
+        $this->writeLang('en', 'messages.php', ['unused' => 'x', 'skipped' => 'x']);
+        $this->writeLang('tr', 'messages.php', ['unused' => 'x', 'skipped' => 'x', 'extra' => 'x']);
+        $code = sys_get_temp_dir() . '/code-' . basename($this->langPath);
+        mkdir($code);
+
+        config([
+            'translation-checker.checks' => ['extra', 'unused'],
+            'translation-checker.scan' => [$code],
+            'translation-checker.ignore' => ['messages.skipped'],
+        ]);
+
+        try {
+            $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--format' => 'json'])
+                ->expectsOutputToContain('"unused_keys"')
+                ->assertExitCode(1);
+        } finally {
+            rmdir($code);
+        }
+    }
+
+    public function test_config_can_be_published(): void
+    {
+        $this->assertArrayHasKey('translation-checker-config', \Illuminate\Support\ServiceProvider::$publishGroups);
+        $this->assertSame('en', config('translation-checker.default_language'));
+    }
+
     public function test_invalid_format_is_rejected(): void
     {
         $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--format' => 'xml'])
