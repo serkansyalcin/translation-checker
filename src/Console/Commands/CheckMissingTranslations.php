@@ -15,6 +15,7 @@ class CheckMissingTranslations extends Command
         {--default=en : Default language to compare against}
         {--lang=* : Only check these languages (repeatable)}
         {--path= : Path of the lang directory (defaults to the application lang path)}
+        {--skip-vendor : Do not check package overrides in lang/vendor}
         {--format=text : Output format: text or json}';
 
     protected $description = 'Checks for missing translations in all language files.';
@@ -36,6 +37,7 @@ class CheckMissingTranslations extends Command
                 (string) $langPath,
                 (string) $this->option('default'),
                 $this->option('lang') ?: null,
+                ! $this->option('skip-vendor'),
             );
         } catch (InvalidArgumentException $e) {
             $this->error($e->getMessage());
