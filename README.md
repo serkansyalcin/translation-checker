@@ -8,22 +8,7 @@
 
 Find missing, extra, empty, untranslated and unused translations in your Laravel `lang` files, fix the gaps automatically and fail your CI when a translation is forgotten.
 
-```bash
-php artisan lang:check-missing --check=all
-```
-
-```
-Translation problems in [tr]:
-- auth.php: File is missing.
-- instructor.php:
-  Missing keys:
-  - about
-  Placeholder mismatch:
-  - welcome (missing :name)
-
-Summary:
-- [tr]: missing keys: 1, placeholder mismatch: 1, missing files: 1
-```
+![Translation Checker demo](docs/demo.svg)
 
 - Works with PHP files (`lang/en/*.php`), JSON files (`lang/en.json`) and package overrides (`lang/vendor`)
 - Detects missing, extra, empty and untranslated values, `:placeholder` mismatches and unused keys
