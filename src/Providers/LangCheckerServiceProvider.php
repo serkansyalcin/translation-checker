@@ -1,22 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace TranslationChecker\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use TranslationChecker\Console\Commands\CheckMissingTranslations;
 
-
 class LangCheckerServiceProvider extends ServiceProvider
 {
-    public function register()
+    public function boot(): void
     {
-        //
-    }
-
-    public function boot()
-    {
-        $this->commands([
-            CheckMissingTranslations::class,
-        ]);
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                CheckMissingTranslations::class,
+            ]);
+        }
     }
 }
