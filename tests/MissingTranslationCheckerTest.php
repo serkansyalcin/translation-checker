@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace TranslationChecker\Tests;
 
 use InvalidArgumentException;
+use TranslationChecker\Check;
 use TranslationChecker\MissingTranslationChecker;
+use TranslationChecker\Report;
 
 class MissingTranslationCheckerTest extends TestCase
 {
@@ -109,6 +111,63 @@ class MissingTranslationCheckerTest extends TestCase
         $this->assertSame(['tr'], $report->languages());
 
         $this->assertTrue($checker->check($this->langPath, 'en', null, false)->isEmpty());
+    }
+
+    public function test_extra_keys_and_files_are_reported_only_when_requested(): void
+    {
+        $this->writeLang('en', 'auth.php', ['a' => 'x']);
+        $this->writeLang('tr', 'auth.php', ['a' => 'x', 'nested' => ['old' => 'y']]);
+        $this->writeLang('tr', 'legacy.php', ['k' => 'x']);
+
+        $checker = new MissingTranslationChecker();
+
+        $this->assertTrue($checker->check($this->langPath, 'en')->isEmpty());
+
+        $report = $checker->check($this->langPath, 'en', checks: [Check::Extra]);
+
+        $this->assertSame(['auth.php' => ['nested.old']], $report->keyIssues(Report::EXTRA_KEYS, 'tr'));
+        $this->assertSame(['legacy.php'], $report->extraFiles('tr'));
+    }
+
+    public function test_reports_empty_values(): void
+    {
+        $this->writeLang('en', 'auth.php', ['a' => 'x', 'b' => '']);
+        $this->writeLang('tr', 'auth.php', ['a' => '  ', 'b' => '']);
+
+        $report = (new MissingTranslationChecker())->check($this->langPath, 'en', checks: [Check::Empty]);
+
+        $this->assertSame(['auth.php' => ['a']], $report->keyIssues(Report::EMPTY_VALUES, 'tr'));
+    }
+
+    public function test_reports_untranslated_values_but_ignores_placeholder_only_values(): void
+    {
+        $this->writeLang('en', 'auth.php', ['a' => 'Hello', 'b' => ':count', 'c' => '404', 'd' => 'Hi']);
+        $this->writeLang('tr', 'auth.php', ['a' => 'Hello', 'b' => ':count', 'c' => '404', 'd' => 'Selam']);
+
+        $report = (new MissingTranslationChecker())->check($this->langPath, 'en', checks: [Check::Untranslated]);
+
+        $this->assertSame(['auth.php' => ['a']], $report->keyIssues(Report::UNTRANSLATED, 'tr'));
+    }
+
+    public function test_reports_placeholder_mismatch(): void
+    {
+        $this->writeLang('en', 'auth.php', [
+            'ok' => 'Hello :name, you have :count',
+            'lost' => 'Hello :name',
+            'renamed' => 'Total :count at 10:30',
+        ]);
+        $this->writeLang('tr', 'auth.php', [
+            'ok' => ':count var, merhaba :name',
+            'lost' => 'Merhaba',
+            'renamed' => 'Toplam :total 10:30',
+        ]);
+
+        $report = (new MissingTranslationChecker())->check($this->langPath, 'en', checks: [Check::Placeholders]);
+
+        $this->assertSame(
+            ['auth.php' => ['lost (missing :name)', 'renamed (missing :count; unexpected :total)']],
+            $report->keyIssues(Report::PLACEHOLDER_MISMATCH, 'tr'),
+        );
     }
 
     public function test_missing_default_language_throws(): void

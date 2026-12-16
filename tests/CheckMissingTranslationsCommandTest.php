@@ -12,7 +12,7 @@ class CheckMissingTranslationsCommandTest extends TestCase
         $this->writeLang('tr', 'auth.php', ['k' => 'y']);
 
         $this->artisan('lang:check-missing', ['--path' => $this->langPath])
-            ->expectsOutput('No missing translations found.')
+            ->expectsOutput('No translation problems found.')
             ->assertExitCode(0);
     }
 
@@ -22,9 +22,27 @@ class CheckMissingTranslationsCommandTest extends TestCase
         $this->writeLang('tr', 'auth.php', ['a' => 'y']);
 
         $this->artisan('lang:check-missing', ['--path' => $this->langPath])
-            ->expectsOutputToContain('Missing translations in [tr]:')
-            ->expectsOutputToContain('- [tr]: 1 missing key(s)')
+            ->expectsOutputToContain('Translation problems in [tr]:')
+            ->expectsOutputToContain('- [tr]: missing keys: 1')
             ->assertExitCode(1);
+    }
+
+    public function test_extra_checks_are_opt_in(): void
+    {
+        $this->writeLang('en', 'auth.php', ['a' => 'x']);
+        $this->writeLang('tr', 'auth.php', ['a' => 'x', 'old' => 'y']);
+
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath])->assertExitCode(0);
+
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--check' => ['extra']])
+            ->expectsOutputToContain('- [tr]: extra keys: 1')
+            ->assertExitCode(1);
+    }
+
+    public function test_unknown_check_is_rejected(): void
+    {
+        $this->artisan('lang:check-missing', ['--path' => $this->langPath, '--check' => ['nope']])
+            ->assertExitCode(2);
     }
 
     public function test_json_format(): void
