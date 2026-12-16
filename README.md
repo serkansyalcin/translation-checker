@@ -1,47 +1,58 @@
 # Translation Checker
 
-## Overview
-The Translation Checker package helps you identify missing translation keys across your language files by scanning all language folders within the `lang` directory.
+A Laravel package that finds missing translation keys and files by comparing every language in your `lang` directory with a default language.
+
+## Requirements
+
+- PHP 8.1+
+- Laravel 10, 11 or 12
 
 ## Installation
 
-To install the package in your Laravel project, run:
-
 ```bash
-composer require serkansyalcin/translation-checker
+composer require serkansyalcin/translation-checker --dev
 ```
-Usage
-Run the following command to check for missing translations:
+
+The service provider is auto-discovered.
+
+## Usage
+
 ```bash
 php artisan lang:check-missing
 ```
 
-Example Output
-When you run the command, the output will be formatted as follows:,
+| Option | Description |
+| --- | --- |
+| `--default=en` | Language to compare against (default: `en`). |
+| `--lang=tr --lang=de` | Only check the given languages. |
+| `--path=/custom/lang` | Custom lang directory (default: the application's lang path). |
+| `--format=json` | Machine readable output (`text` or `json`). |
 
-Scanning language files...
+The command exits with code `1` when anything is missing (or the default language can't be found), so it can be used in CI.
 
-Missing translations in [ar]:
-- instructor.php:
-  - about
-  - profile-photo
+### Example output
 
-Missing translations in [ru]:
-- instructor.php:
-  - about
-  - profile-photo
-
+```
 Missing translations in [tr]:
 - instructor.php:
   - about
   - profile-photo
+- auth.php: File is missing.
 
 Summary:
-- 2 keys missing in [ar]
-- 2 keys missing in [ru]
-- 2 keys missing in [tr]
- 
-### Key Features
-Scans all language folders and files within your lang directory.
-Reports missing translation keys and files in a clear and organized format.
-Supports nested translation keys.
+- [tr]: 2 missing key(s), 1 missing file(s)
+```
+
+## Features
+
+- Scans all language folders and nested files (the `vendor` folder is ignored).
+- Supports nested keys (reported in dot notation).
+- Reports missing files, missing keys and files that don't return an array.
+- JSON output and a CI friendly exit code.
+
+## Testing
+
+```bash
+composer install
+composer test
+```

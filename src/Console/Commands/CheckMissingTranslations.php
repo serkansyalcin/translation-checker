@@ -1,95 +1,105 @@
 <?php
 
+declare(strict_types=1);
+
 namespace TranslationChecker\Console\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
+use InvalidArgumentException;
+use TranslationChecker\MissingTranslationChecker;
+use TranslationChecker\Report;
 
 class CheckMissingTranslations extends Command
 {
-    protected $signature = 'lang:check-missing {--default=en : Default language to compare against}';
+    protected $signature = 'lang:check-missing
+        {--default=en : Default language to compare against}
+        {--lang=* : Only check these languages (repeatable)}
+        {--path= : Path of the lang directory (defaults to the application lang path)}
+        {--format=text : Output format: text or json}';
 
     protected $description = 'Checks for missing translations in all language files.';
 
-    public function handle()
+    public function handle(MissingTranslationChecker $checker): int
     {
-        $defaultLang = $this->option('default');
-        $defaultLangFiles = [];
+        $format = (string) $this->option('format');
 
-        $langPath = resource_path('lang');
-        if (File::exists($langPath . '/' . $defaultLang)) {
-            $defaultLangFiles = File::allFiles($langPath . '/' . $defaultLang);
+        if (! in_array($format, ['text', 'json'], true)) {
+            $this->error("Unsupported format [$format]. Use \"text\" or \"json\".");
+
+            return self::INVALID;
         }
 
-        // If there are no language files in the resource path('lang'), let's check the lang folder in the main directory.
-        if (empty($defaultLangFiles)) {
-            $langPath = base_path('lang');
-            if (File::exists($langPath . '/' . $defaultLang)) {
-                $defaultLangFiles = File::allFiles($langPath . '/' . $defaultLang);
-            }
+        $langPath = $this->option('path') ?: $this->laravel->langPath();
+
+        try {
+            $report = $checker->check(
+                (string) $langPath,
+                (string) $this->option('default'),
+                $this->option('lang') ?: null,
+            );
+        } catch (InvalidArgumentException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
         }
 
-        $missingTranslations = [];
-
-        foreach ($defaultLangFiles as $file) {
-            $relativePath = $file->getRelativePathname();
-            $defaultContent = include $file->getRealPath();
-
-            foreach (File::directories($langPath) as $langDir) {
-                $lang = basename($langDir);
-                if ($lang === $defaultLang) {
-                    continue;
-                }
-
-                $filePath = $langDir . '/' . $relativePath;
-                if (!File::exists($filePath)) {
-                    $missingTranslations[$lang][$relativePath] = 'File is missing.';
-                    continue;
-                }
-
-                $translatedContent = include $filePath;
-                $missingKeys = $this->findMissingKeys($defaultContent, $translatedContent);
-
-                if (!empty($missingKeys)) {
-                    $missingTranslations[$lang][$relativePath] = $missingKeys;
-                }
-            }
-        }
-
-        if (empty($missingTranslations)) {
-            $this->info('No missing translations found.');
+        if ($format === 'json') {
+            $this->line((string) json_encode($report->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         } else {
-            foreach ($missingTranslations as $lang => $files) {
-                $this->warn("Missing translations in [$lang]:");
-                foreach ($files as $file => $missingKeys) {
-                    if (is_string($missingKeys)) {
-                        $this->line("- $file: $missingKeys");
-                    } else {
-                        $this->line("- $file:");
-                        foreach ($missingKeys as $key) {
-                            $this->line("  - $key");
-                        }
-                    }
-                }
-            }
+            $this->renderText($report);
         }
+
+        return $report->isEmpty() ? self::SUCCESS : self::FAILURE;
     }
 
-    private function findMissingKeys(array $defaultContent, array $translatedContent, $prefix = '')
+    private function renderText(Report $report): void
     {
-        $missingKeys = [];
+        if ($report->isEmpty()) {
+            $this->info('No missing translations found.');
 
-        foreach ($defaultContent as $key => $value) {
-            $fullKey = $prefix ? "$prefix.$key" : $key;
-
-            if (is_array($value)) {
-                $subKeys = $this->findMissingKeys($value, $translatedContent[$key] ?? [], $fullKey);
-                $missingKeys = array_merge($missingKeys, $subKeys);
-            } elseif (!array_key_exists($key, $translatedContent)) {
-                $missingKeys[] = $fullKey;
-            }
+            return;
         }
 
-        return $missingKeys;
+        foreach ($report->languages() as $language) {
+            $this->warn("Missing translations in [$language]:");
+
+            foreach ($report->missingFiles($language) as $file) {
+                $this->line("- $file: File is missing.");
+            }
+
+            foreach ($report->invalidFiles($language) as $file => $reason) {
+                $this->line("- $file: $reason");
+            }
+
+            foreach ($report->missingKeys($language) as $file => $keys) {
+                $this->line("- $file:");
+
+                foreach ($keys as $key) {
+                    $this->line("  - $key");
+                }
+            }
+
+            $this->newLine();
+        }
+
+        $this->line('Summary:');
+
+        foreach ($report->languages() as $language) {
+            $parts = [];
+
+            if (($count = $report->missingKeyCount($language)) > 0) {
+                $parts[] = "$count missing key(s)";
+            }
+
+            if (($count = count($report->missingFiles($language))) > 0) {
+                $parts[] = "$count missing file(s)";
+            }
+
+            if (($count = count($report->invalidFiles($language))) > 0) {
+                $parts[] = "$count invalid file(s)";
+            }
+
+            $this->line("- [$language]: " . implode(', ', $parts));
+        }
     }
 }
